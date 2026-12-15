@@ -958,8 +958,8 @@ class Jevix {
 		if($this->textBuf[$i] === '#'){
 			$entity .= '#';
 			$i++;
-			if($i < $this->textLen && $this->textBuf[$i] === 'x'){
-				$entity .= 'x';
+			if($i < $this->textLen && ($this->textBuf[$i] === 'x' || $this->textBuf[$i] === 'X')){
+				$entity .= $this->textBuf[$i];
 				$i++;
 				$start = $i;
 				while($i < $this->textLen && ctype_xdigit($this->textBuf[$i])){
@@ -1115,13 +1115,18 @@ class Jevix {
 
 					case '#text':
 						// Decode first: the value is already entity-encoded by tagParamValue(),
-		// so encoding again would double-escape existing entities.
-						$value = htmlspecialchars(html_entity_decode($value, ENT_COMPAT, 'UTF-8'), ENT_COMPAT, 'UTF-8');
+						// so encoding again would double-escape existing entities.
+						$value = htmlspecialchars(html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8');
 						break;
 
 					case '#link':
+						// Проверяем декодированную копию: браузер декодирует
+						// character references в атрибуте, поэтому
+						// javascript&#58; и java&Tab;script: должны ловиться.
+						$decodedValue = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+						$schemeValue = str_replace(array("\t", "\r", "\n"), '', $decodedValue);
 						// Ява-скрипт в ссылке
-						if (preg_match('/javascript:/ui', $value)) {
+						if (preg_match('/javascript:/ui', $schemeValue)) {
 							$this->eror('Попытка вставить JavaScript в URI');
 							continue(2);
 						}
@@ -1130,25 +1135,25 @@ class Jevix {
 							break;
 						}
 						// Первый символ должен быть a-z, 0-9, #, / или точка
-						elseif (!preg_match('/^[a-z0-9\/\#\.]/ui', $value)) {
+						elseif (!preg_match('/^[a-z0-9\/\#\.]/ui', $decodedValue)) {
 							$this->eror('URI: Первый символ адреса должен быть буквой или цифрой');
 							continue(2);
 						}
 						// Если в ссылке указан email
-						elseif (preg_match('/.+@.+\..+/i', $value)) {
+						elseif (preg_match('/.+@.+\..+/i', $decodedValue)) {
 							// Но нет протокола - добавляем
-							if (!preg_match('/^(mailto):/ui', $value)) {
+							if (!preg_match('/^(mailto):/ui', $decodedValue)) {
 								$value = 'mailto:'.$value;
 							}
 						}
 						// Пропускаем относительные url и ipv6
-						elseif (preg_match('/^(\.\.\/|\/)/ui', $value)) {
+						elseif (preg_match('/^(\.\.\/|\/)/ui', $decodedValue)) {
 							break;
 						}
 						// Если нет указания протокола:
-						elseif (!preg_match('/^(http|https|ftp):\/\//ui', $value)) {
+						elseif (!preg_match('/^(http|https|ftp):\/\//ui', $decodedValue)) {
 							// Но адрес похож на домен
-							if (preg_match('/\.[a-z]{2,}+/ui', $value)) {
+							if (preg_match('/\.[a-z]{2,}+/ui', $decodedValue)) {
 								$value = 'http://'.$value;
 							}
 							else {
@@ -1158,8 +1163,11 @@ class Jevix {
 						break;
 
 					case '#image':
+						// Как и в #link, проверяем декодированную копию значения.
+						$decodedValue = html_entity_decode($value, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+						$schemeValue = str_replace(array("\t", "\r", "\n"), '', $decodedValue);
 						// Ява-скрипт в пути к картинке
-						if (preg_match('/javascript:/ui', $value)) {
+						if (preg_match('/javascript:/ui', $schemeValue)) {
 							$this->eror('Попытка вставить JavaScript в пути к изображению');
 							continue(2);
 						}
@@ -1168,13 +1176,13 @@ class Jevix {
 							break;
 						}
 						// Пропускаем относительные url и ipv6
-						elseif (preg_match('/^(\.\.\/|\/)/ui', $value)) {
+						elseif (preg_match('/^(\.\.\/|\/)/ui', $decodedValue)) {
 							break;
 						}
 						// Если нет указания протокола:
-						elseif (!preg_match('/^(http|https):\/\//ui', $value)) {
+						elseif (!preg_match('/^(http|https):\/\//ui', $decodedValue)) {
 							// Но адрес похож на домен с картинкой, то добавляем http
-							if (preg_match('/\.[a-z]{2,}+.*\./ui', $value)) {
+							if (preg_match('/\.[a-z]{2,}+.*\./ui', $decodedValue)) {
 								$value = 'http://'.$value;
 							}
 							else {

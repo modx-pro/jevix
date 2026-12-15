@@ -207,6 +207,30 @@ foreach ($idempotentCases as $label => $input) {
     }
 }
 
+// Entity-obfuscated javascript: URLs must be dropped (1.2.8): validation
+// runs on the decoded value, browsers decode character references before
+// handling the URL, and URL parsers strip tab/CR/LF anywhere in the URL.
+$jsEntityCases = [
+    'jav&#97;script:alert(1)',
+    'javascript&#58;alert(1)',
+    'java&Tab;script:alert(1)',
+    'java&#9;script:alert(1)',
+    'JAV&#65;SCRIPT:alert(1)',
+    'JAV&#X41;SCRIPT:alert(1)',
+    "java\tscript:alert(1)",
+];
+foreach ($jsEntityCases as $jsHref) {
+    $errJs = null;
+    $jsOut = $jevix->parse('<a href="' . $jsHref . '">x</a>', $errJs);
+    $checkAbsent('entity-obfuscated javascript: dropped: ' . $jsHref, 'href=', $jsOut);
+}
+$errMail = null;
+$mailOut = $jevix->parse('<a href="mail&#64;yandex.ru">x</a>', $errMail);
+$check('entity-encoded email gets mailto:', 'mailto:mail&#64;yandex.ru', $mailOut);
+$errDom = null;
+$domOut = $jevix->parse('<a href="yandex&#46;st">x</a>', $errDom);
+$check('entity-encoded domain gets http://', 'http://yandex&#46;st', $domOut);
+
 // Parser errors: invalid img width (javascript:) and hspace (50%)
 if (is_array($errors) && count($errors) === 2) {
     echo "OK: exactly 2 parser errors (img width/hspace)\n";
