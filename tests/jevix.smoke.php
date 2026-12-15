@@ -176,6 +176,16 @@ $check('domain without protocol gets http://', '<a href="http://yandex.st">Сс�
 $check('mailto kept', '<a href="mailto:mail@yandex.ru">Почта с указанием mailto</a>', $res);
 $check('bare email gets mailto:', '<a href="mailto:mail@yandex.ru">Почта без указания mailto</a>', $res);
 
+// rel merge for target="_blank" (1.2.6): author tokens preserved except
+// opener, noopener/noreferrer enforced
+$jevix2 = new Jevix();
+$jevix2->cfgAllowTags(['a']);
+$jevix2->cfgAllowTagParams('a', ['href', 'target', 'rel']);
+$errors2 = null;
+$relOut = $jevix2->parse('<a href="http://example.com" target="_blank" rel="opener nofollow">x</a>', $errors2);
+$check('target=_blank rel merged', 'rel="nofollow noopener noreferrer"', $relOut);
+$checkAbsent('target=_blank opener stripped', 'rel="opener', $relOut);
+
 // Parser errors: invalid img width (javascript:) and hspace (50%)
 if (is_array($errors) && count($errors) === 2) {
     echo "OK: exactly 2 parser errors (img width/hspace)\n";

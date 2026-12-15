@@ -991,7 +991,7 @@ class Jevix {
 
 		// Тег может находится только внтури другого тега
 		if(isset($tagRules[self::TR_TAG_CHILD])){
-			if(!isset($tagRules[self::TR_TAG_PARENT][$parentTag])) return $content;
+			if($parentTag === null || !isset($tagRules[self::TR_TAG_PARENT][$parentTag])) return $content;
 		}
 
 
@@ -1138,6 +1138,24 @@ class Jevix {
 					$resParams[$name] = $aValue['value'];
 				}
 			}
+		}
+
+		// Для ссылок с target="_blank" принудительно дополняем rel токенами
+		// noopener/noreferrer и убираем opener, иначе авторский rel может
+		// отменить implicit noopener современных браузеров (tabnabbing).
+		if($tag === 'a' && isset($resParams['target']) && $resParams['target'] === '_blank' && array_key_exists('rel', $resParams)){
+			$relTokens = array();
+			foreach(preg_split('/\s+/', trim((string)$resParams['rel'])) as $relToken){
+				if($relToken !== '' && $relToken !== 'opener' && !in_array($relToken, $relTokens, true)){
+					$relTokens[] = $relToken;
+				}
+			}
+			foreach(array('noopener', 'noreferrer') as $requiredToken){
+				if(!in_array($requiredToken, $relTokens, true)){
+					$relTokens[] = $requiredToken;
+				}
+			}
+			$resParams['rel'] = implode(' ', $relTokens);
 		}
 
 		// Пустой некороткий тег удаляем кроме исключений
