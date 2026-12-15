@@ -1,0 +1,21 @@
+{
+    "name": "modx-pro/jevix",
+    "description": "Jevix HTML filter and typographer - maintained fork of agelxnash/jevix 1.2.x",
+    "type": "library",
+    "license": "MIT",
+    "authors": [
+        {"name": "ur001"},
+        {"name": "LiveStreet framework"},
+        {"name": "Bezumkin"},
+        {"name": "Roman Shamritskiy"},
+        {"name": "Evgeniy Borisov"}
+    ],
+    "require": {
+        "php": ">=5.4",
+        "ext-mbstring": "*"
+    },
+    "autoload": {
+        "files": ["src/functions.php"],
+        "classmap": ["src/Jevix.php"]
+    }
+}
