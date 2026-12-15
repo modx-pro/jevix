@@ -186,6 +186,27 @@ $relOut = $jevix2->parse('<a href="http://example.com" target="_blank" rel="open
 $check('target=_blank rel merged', 'rel="nofollow noopener noreferrer"', $relOut);
 $checkAbsent('target=_blank opener stripped', 'rel="opener', $relOut);
 
+// Idempotence (1.2.7): repeated processing must not double-encode
+// ampersands in text or attribute values.
+$idempotentCases = [
+    'href amp' => '<a href="http://x.test/?a=1&b=2" title="a & b">l</a>',
+    'href quot entity' => '<a href="http://x.test/?a=&quot;x&quot;">l</a>',
+    'numeric entity in href' => '<a href="http://x.test/?a=1&#38;b=2">l</a>',
+    'text amp' => 'Tom & Jerry',
+];
+foreach ($idempotentCases as $label => $input) {
+    $err1 = null;
+    $once = $jevix->parse($input, $err1);
+    $err2 = null;
+    $twice = $jevix->parse($once, $err2);
+    if ($twice === $once) {
+        echo "OK: idempotent {$label}\n";
+    } else {
+        $failures++;
+        echo "FAIL: idempotent {$label}\n  once:  {$once}\n  twice: {$twice}\n";
+    }
+}
+
 // Parser errors: invalid img width (javascript:) and hspace (50%)
 if (is_array($errors) && count($errors) === 2) {
     echo "OK: exactly 2 parser errors (img width/hspace)\n";

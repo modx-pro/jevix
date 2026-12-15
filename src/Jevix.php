@@ -927,23 +927,93 @@ class Jevix {
 			// Нормальный параметр с кавычкамию Получаем пока не кавычки и не конец
 			$escape = false;
 			while($this->curChClass && ($this->curCh != $quote || $escape)){
-				$escape = false;
-				// Экранируем символы HTML которые не могут быть в параметрах
-				$value.=isset($this->entities1[$this->curCh]) ? $this->entities1[$this->curCh] : $this->curCh;
 				// Символ ескейпа <a href="javascript::alert(\"hello\")">
-				if($this->curCh == '\\') $escape = true;
-				$this->getCh();
+				$escape = ($this->curCh == '\\');
+				// Экранируем символы HTML которые не могут быть в параметрах,
+				// но уже существующие сущности не кодируем повторно (идемпотентность)
+				$this->appendParamChar($value);
 			}
 		} else {
 			// долбаный параметр без кавычек. получаем его пока не пробел и не > и не конец
 			while($this->curChClass && !($this->curChClass & self::SPACE) && $this->curCh != '>'){
-				// Экранируем символы HTML которые не могут быть в параметрах
-				$value.=isset($this->entities1[$this->curCh]) ? $this->entities1[$this->curCh] : $this->curCh;
-				$this->getCh();
+				$this->appendParamChar($value);
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Look ahead in the character buffer for an HTML entity starting at
+	 * the current position (which must be at '&'). Returns the entity
+	 * text (e.g. '&amp;', '&#38;', '&#x26;') or an empty string when the
+	 * '&' does not start a syntactically valid entity.
+	 *
+	 * @return string
+	 */
+	protected function peekEntity(){
+		$i = $this->curPos + 1;
+		if($i >= $this->textLen) return '';
+		$entity = '&';
+		if($this->textBuf[$i] === '#'){
+			$entity .= '#';
+			$i++;
+			if($i < $this->textLen && $this->textBuf[$i] === 'x'){
+				$entity .= 'x';
+				$i++;
+				$start = $i;
+				while($i < $this->textLen && ctype_xdigit($this->textBuf[$i])){
+					$entity .= $this->textBuf[$i];
+					$i++;
+				}
+				if($i === $start) return '';
+			} else {
+				$start = $i;
+				while($i < $this->textLen && ctype_digit($this->textBuf[$i])){
+					$entity .= $this->textBuf[$i];
+					$i++;
+				}
+				if($i === $start) return '';
+			}
+		} else {
+			if($i >= $this->textLen || !ctype_alpha($this->textBuf[$i])) return '';
+			while($i < $this->textLen && ctype_alnum($this->textBuf[$i])){
+				$entity .= $this->textBuf[$i];
+				$i++;
+			}
+			// Named entities have at least two characters (&lt; &gt; &amp; ...)
+			if(strlen($entity) < 3) return '';
+		}
+		if($i >= $this->textLen || $this->textBuf[$i] !== ';') return '';
+		$entity .= ';';
+
+		return $entity;
+	}
+
+	/**
+	 * Append the current character (or a whole existing HTML entity) to a
+	 * tag parameter value, HTML-escaping it on the way. Existing entities
+	 * are copied verbatim so repeated processing is idempotent
+	 * ('&amp;' stays '&amp;' instead of becoming '&amp;amp;').
+	 * Advances the parser past the consumed character(s).
+	 *
+	 * @param string $value
+	 */
+	protected function appendParamChar(&$value){
+		if($this->curCh === '&'){
+			$entity = $this->peekEntity();
+			if($entity !== ''){
+				$value .= $entity;
+				$len = strlen($entity);
+				for($k = 0; $k < $len; $k++){
+					$this->getCh();
+				}
+
+				return;
+			}
+		}
+		$value .= isset($this->entities1[$this->curCh]) ? $this->entities1[$this->curCh] : $this->curCh;
+		$this->getCh();
 	}
 
 	protected function tagClose(&$name){
@@ -1044,7 +1114,9 @@ class Jevix {
 						break;
 
 					case '#text':
-						$value = htmlspecialchars($value);
+						// Decode first: the value is already entity-encoded by tagParamValue(),
+		// so encoding again would double-escape existing entities.
+						$value = htmlspecialchars(html_entity_decode($value, ENT_COMPAT, 'UTF-8'), ENT_COMPAT, 'UTF-8');
 						break;
 
 					case '#link':
