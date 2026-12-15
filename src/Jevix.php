@@ -944,6 +944,27 @@ class Jevix {
 	}
 
 	/**
+	 * If the parser is at a closing tag ('</name'), return its lowercased
+	 * name by peeking into the character buffer, without consuming
+	 * anything. Returns an empty string otherwise.
+	 *
+	 * @return string
+	 */
+	protected function peekCloseTagName(){
+		$i = $this->curPos + 1;
+		if($i >= $this->textLen || $this->textBuf[$i] !== '/') return '';
+		$i++;
+		$name = '';
+		while($i < $this->textLen && (ctype_alnum($this->textBuf[$i]) || $this->textBuf[$i] === '-')){
+			$name .= $this->textBuf[$i];
+			$i++;
+		}
+		if($name === '') return '';
+
+		return mb_strtolower($name, 'UTF-8');
+	}
+
+	/**
 	 * Look ahead in the character buffer for an HTML entity starting at
 	 * the current position (which must be at '&'). Returns the entity
 	 * text (e.g. '&amp;', '&#38;', '&#x26;') or an empty string when the
@@ -1068,7 +1089,7 @@ class Jevix {
 		$resParams = array();
 		foreach($params as $param=>$value){
 			$param = mb_strtolower($param, 'UTF-8');
-			$value = trim($value);
+			$value = trim((string)$value);
 			if($value == '') continue;
 
 			// Атрибут тега разрешён? Какие возможны значения? Получаем список правил
@@ -1095,9 +1116,21 @@ class Jevix {
 						$this->eror("Недопустимое значение для атрибута тега $tag $param=$value");
 						continue;
 					}
-				} elseif (!in_array($value, $paramAllowedValues)) {
-					$this->eror("Недопустимое значение для атрибута тега $tag $param=$value");
-					continue;
+				} else {
+					// Сравнение без учёта регистра: HTML enumerated-атрибуты
+					// (target, scope и т.п.) регистронезависимы.
+					$lowerValue = mb_strtolower($value, 'UTF-8');
+					$valueAllowed = false;
+					foreach($paramAllowedValues as $allowedValue){
+						if(is_string($allowedValue) && mb_strtolower($allowedValue, 'UTF-8') === $lowerValue){
+							$valueAllowed = true;
+							break;
+						}
+					}
+					if(!$valueAllowed){
+						$this->eror("Недопустимое значение для атрибута тега $tag $param=$value");
+						continue;
+					}
 				}
 				// Если атрибут тега помечен как разрешённый, но правила не указаны - смотрим в массив стандартных правил для атрибутов
 			} elseif($paramAllowedValues === true && !empty($this->defaultTagParamRules[$param])){
@@ -1107,7 +1140,7 @@ class Jevix {
 			if(is_string($paramAllowedValues)){
 				switch($paramAllowedValues){
 					case '#int':
-						if(!is_numeric($value)) {
+						if(!preg_match('/^\d+$/', $value)) {
 							$this->eror("Недопустимое значение для атрибута тега $tag $param=$value. Ожидалось число");
 							continue(2);
 						}
@@ -1308,6 +1341,14 @@ class Jevix {
 
 				// Конец тега или символ <
 			} elseif($this->curCh == '<') {
+				// Закрывающийся тег короткого тега (например </col>, </img>)
+				// просто пропускаем: короткий тег уже закрыт сам собой,
+				// а парсер иначе примет его за закрытие родительского тега.
+				$strayCloseName = $this->peekCloseTagName();
+				if($strayCloseName !== '' && !empty($this->tagsRules[$strayCloseName][self::TR_TAG_SHORT])){
+					$this->tagClose($strayCloseName);
+					continue;
+				}
 				// Если встречается <, но это не тег
 				// то это либо закрывающийся тег либо знак <
 				$this->saveState();

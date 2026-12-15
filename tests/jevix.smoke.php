@@ -231,6 +231,31 @@ $errDom = null;
 $domOut = $jevix->parse('<a href="yandex&#46;st">x</a>', $errDom);
 $check('entity-encoded domain gets http://', 'http://yandex&#46;st', $domOut);
 
+// Stray closing tags of short elements must be skipped, not treated as
+// closing the parent (1.2.9): <col></col> inside colgroup, </img> in text.
+$jevix3 = new Jevix();
+$jevix3->cfgAllowTags(['table', 'colgroup', 'col', 'tbody', 'tr', 'td', 'th', 'p', 'img']);
+$jevix3->cfgSetTagShort(['col', 'img']);
+$jevix3->cfgSetTagChilds('table', ['colgroup', 'tbody'], false, true);
+$jevix3->cfgSetTagChilds('colgroup', ['col'], false, true);
+$jevix3->cfgSetTagChilds('tbody', ['tr'], false, true);
+$jevix3->cfgSetTagChilds('tr', ['td', 'th'], false, true);
+$jevix3->cfgAllowTagParams('img', ['src']);
+$jevix3->cfgAllowTagParams('td', ['colspan' => '#int']);
+$jevix3->cfgAllowTagParams('th', ['scope' => ['row', 'col']]);
+$errStray = null;
+$strayOut = $jevix3->parse('<table><colgroup><col></col></colgroup><tbody><tr><td>x</td></tr></tbody></table>', $errStray);
+$check('stray </col> does not break the table', '<tbody><tr><td>x</td></tr></tbody></table>', $strayOut);
+$errImg = null;
+$imgOut = $jevix3->parse('<p>a <img src="x.jpg"></img> b</p>', $errImg);
+$check('stray </img> skipped inside paragraph', '<p>a <img src="x.jpg"/> b</p>', $imgOut);
+$errInt = null;
+$intOut = $jevix3->parse('<table><tbody><tr><td colspan="2.5">x</td></tr></tbody></table>', $errInt);
+$checkAbsent('non-integer colspan dropped', 'colspan=', $intOut);
+$errScope = null;
+$scopeOut = $jevix3->parse('<table><tbody><tr><th scope="COL">h</th></tr></tbody></table>', $errScope);
+$check('scope allowlist is case-insensitive', 'scope="COL"', $scopeOut);
+
 // Parser errors: invalid img width (javascript:) and hspace (50%)
 if (is_array($errors) && count($errors) === 2) {
     echo "OK: exactly 2 parser errors (img width/hspace)\n";
